@@ -8,13 +8,13 @@
   <a href="https://awesome-dsh-plugin.com"><img src="https://awesome-dsh-plugin.com/badge.svg" alt="awesome · DSH plugin" /></a>
   <a href="https://www.npmjs.com/package/dsh-vision-proxy"><img src="https://img.shields.io/npm/v/dsh-vision-proxy?style=flat-square" alt="npm version" /></a>
   <a href="https://github.com/Flyvhidbwo/dsh-vision-proxy/actions/workflows/ci.yml"><img src="https://github.com/Flyvhidbwo/dsh-vision-proxy/actions/workflows/ci.yml/badge.svg" alt="CI (Node 22/24)" /></a>
-  <img src="https://img.shields.io/badge/tests-34%20passed-2EA44F?style=flat-square" alt="34 tests" />
+  <img src="https://img.shields.io/badge/tests-45%20passed-2EA44F?style=flat-square" alt="45 tests" />
   <img src="https://img.shields.io/badge/license-MIT-0B7285?style=flat-square" alt="MIT" />
   <img src="https://img.shields.io/badge/node-%3E%3D22.19-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node >=22.19" />
   <a href="https://github.com/Flyvhidbwo/dsh-vision-proxy"><img src="https://img.shields.io/github/stars/Flyvhidbwo/dsh-vision-proxy?style=flat-square" alt="GitHub stars" /></a>
 </p>
 
-> ⚠️ **Compatibility & positioning (Oct 2026, v0.5.3)**: supports **dsh 0.2.x** and is **verified against dsh 0.2.1-rc.5** (desktop runtime and CLI; the rc5 runtime's `dsh-llm` / `dsh-attachment` / settings and client-module files are byte-identical to the npm `0.2.1-rc.5` packages, so the contract surface is unchanged). **Settings → Vision proxy** offers the two-mode configuration (zero-config official `deepseek-flash`, or a custom VLM endpoint) and applies live without a restart.
+> ⚠️ **Compatibility & positioning (v0.5.5)**: requires **dsh `>=0.2.0-rc.1`**, with prior compatibility verification on dsh 0.2.1-rc.5. Pro image transcription, Flash native pass-through and attachment byte limits were verified against the published runtime components of dsh 0.3.0-rc.5 and 0.4.0-alpha.1 with mocked endpoints. The settings-page remount fix was verified with the actual client components of all three versions. Full Windows desktop end-to-end testing of the newer versions is not yet verified. **Settings → Vision proxy** offers the two-mode configuration (zero-config official `deepseek-flash`, or a custom VLM endpoint) and applies live without a restart.
 >
 > Since dsh 0.2.x, DeepSeek's natively multimodal models (`deepseek-flash`, `deepseek-v4-flash-vision-exp`, …) accept images directly — **you do not need this plugin for those**. The plugin covers the other half: **text-only models still cannot see images** (e.g. `deepseek-v4-pro`). It transcribes images to text before handing the conversation to them. Typical uses: a text-only Pro/Flash brain with eyes, local Ollama (images never leave the machine, free), any OpenAI-compatible VLM. **When the selected model already accepts images, images are passed through untranslated.**
 >
@@ -109,7 +109,7 @@ dsh plugin --profile desktop add dsh-vision-proxy   # re-run after approval
 ### Alternative installs (while npm publishing is temporarily unavailable)
 
 - **From GitHub**: `dsh plugin --profile desktop add github:Flyvhidbwo/dsh-vision-proxy`; in the desktop app use **Plugins → Add plugin** and enter `github:Flyvhidbwo/dsh-vision-proxy` (installs the default branch with the latest fixes).
-- **From a local tarball**: the Add-plugin field is **plain text** (there is no file picker). Paste the absolute `.tgz` path, e.g. `C:\Users\<you>\Downloads\dsh-vision-proxy-0.5.3.tgz`; the plugin manager classifies an absolute `.tgz` path as a `tarball` (verified on rc5: `inspect` returns `kind: tarball`).
+- **From a local tarball**: the Add-plugin field is **plain text** (there is no file picker). Paste the absolute `.tgz` path, e.g. `C:\Users\<you>\Downloads\dsh-vision-proxy-0.5.5.tgz`; the plugin manager classifies an absolute `.tgz` path as a `tarball` (verified on rc5: `inspect` returns `kind: tarball`).
 - **From a local directory**: extract the `.tgz` into a directory and paste that absolute path instead (it is recorded as a `file:` link, so do not delete the directory afterwards).
 
 ## Live demo: a real GUI image turn

@@ -8,13 +8,13 @@
   <a href="https://awesome-dsh-plugin.com"><img src="https://awesome-dsh-plugin.com/badge.svg" alt="awesome · DSH plugin" /></a>
   <a href="https://www.npmjs.com/package/dsh-vision-proxy"><img src="https://img.shields.io/npm/v/dsh-vision-proxy?style=flat-square" alt="npm version" /></a>
   <a href="https://github.com/Flyvhidbwo/dsh-vision-proxy/actions/workflows/ci.yml"><img src="https://github.com/Flyvhidbwo/dsh-vision-proxy/actions/workflows/ci.yml/badge.svg" alt="CI (Node 22/24)" /></a>
-  <img src="https://img.shields.io/badge/tests-34%20passed-2EA44F?style=flat-square" alt="34 项测试通过" />
+  <img src="https://img.shields.io/badge/tests-45%20passed-2EA44F?style=flat-square" alt="45 项测试通过" />
   <img src="https://img.shields.io/badge/license-MIT-0B7285?style=flat-square" alt="MIT" />
   <img src="https://img.shields.io/badge/node-%3E%3D22.19-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node >=22.19" />
   <a href="https://github.com/Flyvhidbwo/dsh-vision-proxy"><img src="https://img.shields.io/github/stars/Flyvhidbwo/dsh-vision-proxy?style=flat-square" alt="GitHub stars" /></a>
 </p>
 
-> ⚠️ **兼容性与定位（2026-10，v0.5.3）**：已适配 **dsh 0.2.x**，并在 **dsh 0.2.1-rc.5 上完成适配验证**（桌面端与 CLI；rc5 运行时打包的 `dsh-llm` / `dsh-attachment` / 设置与客户端模块层文件与 npm `0.2.1-rc.5` 逐字节一致，契约面无变化）。**设置 → 识图代理** 提供两档可视化配置（官方 `deepseek-flash` 零配置 / 自定义 VLM 端点），改动实时生效、无需重启。
+> ⚠️ **兼容性与定位（v0.5.5）**：最低宿主要求为 **dsh `>=0.2.0-rc.1`**，此前已在 dsh 0.2.1-rc.5 完成适配验证。已使用 dsh 0.3.0-rc.5 和 0.4.0-alpha.1 的实际发布运行组件与模拟端点验证 Pro 图片转译、Flash 原生直通及附件字节限制；设置页恢复后仍能保存的修复已在三个版本的实际客户端组件上验证。尚未做新版本 Windows 桌面端的完整端到端测试。**设置 → 识图代理** 提供两档可视化配置（官方 `deepseek-flash` 零配置 / 自定义 VLM 端点），改动实时生效、无需重启。
 >
 > dsh 0.2.x 起 DeepSeek 账号/官方视觉模型**原生支持图片**（如 `deepseek-flash`、`deepseek-v4-flash-vision-exp`）——**用原生视觉模型时不需要本插件**。本插件补的是另一半：**纯文本模型依然看不了图**（如 `deepseek-v4-pro`），插件把图片转译成文字后交给它们。插件适用于：Pro/文本模型识图、本地 Ollama（图片不出本机、免费）、自定义 OpenAI 兼容 VLM；**选中的模型本身支持图片时会自动直通，不再二次转译**。
 >
@@ -113,7 +113,7 @@ dsh plugin --profile desktop add dsh-vision-proxy   # 批准后重跑
 ### 备选安装方式（npm 暂时不可用时）
 
 - **从 GitHub 安装**：`dsh plugin --profile desktop add github:Flyvhidbwo/dsh-vision-proxy`；桌面端在「插件 → 添加插件」里填 `github:Flyvhidbwo/dsh-vision-proxy`。装到的是仓库默认分支（含最新修复）。
-- **从本地压缩包安装**：桌面端「插件 → 添加插件」的输入框是**纯文本**（没有文件选择器）：把 `.tgz` 的**绝对路径**粘进去即可，例如 `C:\Users\<你>\Downloads\dsh-vision-proxy-0.5.3.tgz`。dsh 的 plugin-manager 会把绝对路径的 `.tgz` 识别为 `tarball` 类型（rc5 已确认 `inspect` 返回 `kind: tarball`）。
+- **从本地压缩包安装**：桌面端「插件 → 添加插件」的输入框是**纯文本**（没有文件选择器）：把 `.tgz` 的**绝对路径**粘进去即可，例如 `C:\Users\<你>\Downloads\dsh-vision-proxy-0.5.5.tgz`。dsh 的 plugin-manager 会把绝对路径的 `.tgz` 识别为 `tarball` 类型（rc5 已确认 `inspect` 返回 `kind: tarball`）。
 - **从本地目录安装**：先把 `.tgz` 解压成目录，再把该目录的绝对路径粘进同一个输入框（依赖以 `file:` 链接方式记录，之后别删这个目录）。
 
 ## 现场演示：真实对话中的识图
