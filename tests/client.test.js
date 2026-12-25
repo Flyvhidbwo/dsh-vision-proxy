@@ -179,6 +179,43 @@ test('client bundle: no page is registered when the host does not serve the name
     assert.equal(state.dictionaries.length, 1, 'dictionaries are always registered');
 });
 
+test('client bundle: namespace removal unregisters the page without disposing its shared form', async () => {
+    const { module } = loadBundle();
+    const { ctx, state, form } = makeClientCtx();
+    let setServed;
+    let unregistered = 0;
+    ctx.configForms.whileServed = (namespaces, register) => {
+        let unregister;
+        setServed = (served) => {
+            if (served && unregister === undefined) unregister = register(new Set(namespaces));
+            else if (!served && unregister !== undefined) {
+                unregister();
+                unregister = undefined;
+            }
+        };
+        return () => setServed(false);
+    };
+    const registerPage = ctx.slots.register;
+    ctx.slots.register = (options, component) => {
+        registerPage(options, component);
+        return () => { unregistered += 1; };
+    };
+    // A disposed shared form rejects writes; get() serves the same form on remount.
+    form.mutate = async () => state.disposed === 0;
+    module.apply(ctx);
+
+    setServed(true);
+    assert.equal(state.sections[0].options.inject().form, form);
+    setServed(false);
+    assert.equal(unregistered, 1, 'the Settings page is unregistered');
+    setServed(true);
+    assert.equal(state.sections.length, 2, 'the Settings page registers again');
+    const restored = state.sections[1].options.inject().form;
+    assert.equal(restored, form, 'the host still owns the same cached form');
+    assert.equal(await restored.mutate([{ op: 'set', path: ['timeoutMs'], value: 70000 }]), true);
+    assert.equal(state.disposed, 0, 'only the shared form provider may dispose it');
+});
+
 test('client bundle: every edited field is a volatile field of the Host schema', () => {
     const { module } = loadBundle();
     const schema = plugin.Config({});
