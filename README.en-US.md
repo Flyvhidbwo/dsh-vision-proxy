@@ -83,7 +83,7 @@ One config (`baseURL` + `model`, optionally `apiKey`) covers every backend:
 dsh plugin --profile desktop add dsh-vision-proxy
 ```
 
-After a restart:
+Once the plugin is installed and enabled (restart dsh if needed):
 
 1. the model picker shows **DeepSeek + auto vision** (select it so a text-only brain receives images);
 2. **Settings → Vision proxy** edits the configuration (applies on the next turn, no restart; secrets are never echoed back);
@@ -91,18 +91,10 @@ After a restart:
 
 > **Default strategy (zero config)**: official `deepseek-flash` transcription that reuses your `DEEPSEEK_API_KEY` and `https://api.deepseek.com` — the settings page shows only this mode by default, nothing to fill in. Switch to "Custom VLM endpoint" on that page (DashScope / Zhipu / OpenRouter / local Ollama) to reveal the full configuration. A local Ollama is appended automatically as a safety net; **models that already accept images are passed through untranslated**.
 
-**pnpm ≥ 10 blocks dependency build scripts** — the first install exits non-zero with `Ignored build scripts: dsh-vision-proxy, sharp`. Approve both, then re-run the install:
+If installation reports `Ignored build scripts`, check the profile, package source, and pending scripts first. The plugin's `postinstall` only displays setup and privacy information; the optional `sharp` dependency has its own install script. Approve only scripts you have reviewed and trust. Do not enable script execution globally.
 
-```yaml
-# profile's pnpm-workspace.yaml
-allowBuilds:
-  dsh-vision-proxy: true
-  sharp: true
-```
-
-```sh
-dsh plugin --profile desktop add dsh-vision-proxy   # re-run after approval
-```
+- **Web → Plugins**: review every listed script. Choose **Allow these scripts and retry** only if you trust the entire group.
+- **CLI (pnpm 11)**: run `dsh plugin --profile <profile> ignored-builds` to see the approval keys for that profile, then use `dsh plugin --profile <profile> approve-builds <key>` for each key you reviewed (usually package names for npm registry dependencies). Re-run the original install. If it succeeds but the plugin is listed as installed and off, turn it on in **Plugins**. An exit code of 0 does not mean the plugin is enabled.
 
 > **Slow npm registry?** `dsh plugin --profile desktop add dsh-vision-proxy --registry=https://registry.npmmirror.com` (arguments are forwarded to pnpm).
 
@@ -111,6 +103,8 @@ dsh plugin --profile desktop add dsh-vision-proxy   # re-run after approval
 - **From GitHub**: `dsh plugin --profile desktop add github:Flyvhidbwo/dsh-vision-proxy`; in the desktop app use **Plugins → Add plugin** and enter `github:Flyvhidbwo/dsh-vision-proxy` (installs the default branch with the latest fixes).
 - **From a local tarball**: the Add-plugin field is **plain text** (there is no file picker). Paste the absolute `.tgz` path, e.g. `C:\Users\<you>\Downloads\dsh-vision-proxy-0.5.5.tgz`; the plugin manager classifies an absolute `.tgz` path as a `tarball` (verified on rc5: `inspect` returns `kind: tarball`).
 - **From a local directory**: extract the `.tgz` into a directory and paste that absolute path instead (it is recorded as a `file:` link, so do not delete the directory afterwards).
+
+**Source-specific approval keys in pnpm 11**: for a local `.tgz` or Git install, use the full key pnpm shows for that source, such as `dsh-vision-proxy@file:…`, not the bare name `dsh-vision-proxy`. Copy the path from the current profile's output and review `sharp` separately if it is listed. The local `.tgz` approval, retry, and activation flow was verified on Linux with Harness `0.4.0-alpha.2` and pnpm `11.25.0`; this flow has not been verified on Windows Desktop.
 
 ## Live demo: a real GUI image turn
 

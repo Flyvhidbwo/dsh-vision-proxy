@@ -87,7 +87,7 @@ DeepSeek Harness 原生按模型声明的 `inputModalities` 决定是否放行�
 dsh plugin --profile desktop add dsh-vision-proxy
 ```
 
-重启 dsh 后：
+安装并启用后（需要时重启 dsh）：
 
 1. 模型选择器里出现 **DeepSeek + 自动识图**（选它才能让纯文本大脑收到图片）；
 2. **设置 → 识图代理** 里改配置（保存后下一轮对话生效，无需重启，密钥不回显）；
@@ -95,18 +95,10 @@ dsh plugin --profile desktop add dsh-vision-proxy
 
 > **默认策略（零配置）**：官方 `deepseek-flash` 识图，自动复用你的 `DEEPSEEK_API_KEY` 与 `https://api.deepseek.com`，并在设置页里默认只显示这一档——**不用填任何东西**。需要自己的端点时，在设置页切到「自定义 VLM 端点」（百炼 / 智谱 / OpenRouter / 本机 Ollama），才会展开完整配置项。本机装有 Ollama 会自动加入降级链；**选中的模型本身支持图片时直接直通、不转译**。
 
-**pnpm ≥ 10 默认拦截依赖构建脚本**——首次安装会以非零码退出并提示 `Ignored build scripts: dsh-vision-proxy, sharp`。请批准两者（插件的安装确认提示 + `sharp` 的可选二进制），然后**重跑一次安装**完成 bundle 注册：
+如果安装提示 `Ignored build scripts`，请先核对当前 profile、安装来源和待批准脚本。插件的 `postinstall` 只显示安装及隐私提示；可选依赖 `sharp` 有独立的安装脚本。只批准你已审核且信任的脚本，不要全局放行。
 
-```yaml
-# 写在 profile 的 pnpm-workspace.yaml 里
-allowBuilds:
-  dsh-vision-proxy: true
-  sharp: true
-```
-
-```sh
-dsh plugin --profile desktop add dsh-vision-proxy   # 批准后重跑
-```
+- **Web → 插件**：核对列表中的每一项。确认整组都可信后，选「允许这些脚本并重试」。
+- **命令行（pnpm 11）**：用 `dsh plugin --profile <profile> ignored-builds` 查看同一 profile 的批准键，再用 `dsh plugin --profile <profile> approve-builds <key>` 逐项批准已审核的键（npm 源包通常是包名）。批准后重跑原安装命令。如果命令成功但插件仍是「已安装、未启用」，在「插件」页面启用它。退出码为 0 不代表插件已经启用。
 
 > **npm 官方源太慢？** `dsh plugin --profile desktop add dsh-vision-proxy --registry=https://registry.npmmirror.com`（参数会转发给 pnpm）。
 
@@ -115,6 +107,8 @@ dsh plugin --profile desktop add dsh-vision-proxy   # 批准后重跑
 - **从 GitHub 安装**：`dsh plugin --profile desktop add github:Flyvhidbwo/dsh-vision-proxy`；桌面端在「插件 → 添加插件」里填 `github:Flyvhidbwo/dsh-vision-proxy`。装到的是仓库默认分支（含最新修复）。
 - **从本地压缩包安装**：桌面端「插件 → 添加插件」的输入框是**纯文本**（没有文件选择器）：把 `.tgz` 的**绝对路径**粘进去即可，例如 `C:\Users\<你>\Downloads\dsh-vision-proxy-0.5.5.tgz`。dsh 的 plugin-manager 会把绝对路径的 `.tgz` 识别为 `tarball` 类型（rc5 已确认 `inspect` 返回 `kind: tarball`）。
 - **从本地目录安装**：先把 `.tgz` 解压成目录，再把该目录的绝对路径粘进同一个输入框（依赖以 `file:` 链接方式记录，之后别删这个目录）。
+
+**pnpm 11 的来源限定批准键**：本地 `.tgz` 或 Git 安装要用 pnpm 为该来源显示的完整键，例如 `dsh-vision-proxy@file:…`，不要换成裸包名 `dsh-vision-proxy`。路径以当前 profile 的输出为准；仍需单独核对同时出现的 `sharp`。本地 `.tgz` 的审批、重试和启用已在 Linux 上用 Harness `0.4.0-alpha.2` 和 pnpm `11.25.0` 验证，未验证 Windows 桌面端的这套流程。
 
 ## 现场演示：真实对话中的识图
 
