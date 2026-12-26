@@ -12,7 +12,7 @@ import * as plugin from '../lib/index.js';
 const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
 
 /** Evaluate the bundle and return { id, module }. */
-function loadBundle() {
+function loadBundle(reactOverrides = {}) {
     let captured;
     const sandbox = {
         window: {
@@ -36,6 +36,7 @@ function loadBundle() {
                 useId: () => 'id',
                 useSyncExternalStore: () => undefined,
                 createElement: () => null,
+                ...reactOverrides,
             };
         }
         if (id === 'react/jsx-runtime') {
@@ -121,19 +122,65 @@ function makeClientCtx({ served = true, snapshot = { status: 'ready', value: {},
     return { ctx, state, form };
 }
 
-/** Render the registered section with a fixed snapshot. */
+/** Render the registered section; keep state stable across simulated clicks. */
 function renderSection({ value = {}, user = {}, revision = 1, writable = true } = {}) {
-    const { module } = loadBundle();
-    const { ctx, state } = makeClientCtx({ snapshot: { status: 'ready', value, user, revision, writable } });
+    const states = [];
+    let cursor = 0;
+    const { module } = loadBundle({
+        useState(initial) {
+            const index = cursor++;
+            if (index === states.length) states.push(typeof initial === 'function' ? initial() : initial);
+            return [states[index], (next) => {
+                states[index] = typeof next === 'function' ? next(states[index]) : next;
+            }];
+        },
+    });
+    const snapshot = { status: 'ready', value, user, revision, writable };
+    const { ctx, state, form } = makeClientCtx({ snapshot });
+    const mutations = [];
+    form.mutate = async (ops) => {
+        mutations.push(JSON.parse(JSON.stringify(ops)));
+        return true;
+    };
     module.apply(ctx);
     const { options, component } = state.sections[0];
     const injected = options.inject();
-    const tree = component({
-        t: (key) => key,
-        form: injected.form,
-        useForm: () => ({ status: 'ready', value, user, revision, writable }),
-    });
-    return { text: flattenText(tree).join(' '), tree, options };
+    const render = () => {
+        cursor = 0;
+        return component({ t: (key) => key, form: injected.form, useForm: () => snapshot });
+    };
+    const tree = render();
+    return { text: flattenText(tree).join(' '), tree, options, mutations, render };
+}
+
+function findNode(node, predicate) {
+    if (Array.isArray(node)) {
+        for (const child of node) {
+            const match = findNode(child, predicate);
+            if (match !== undefined) return match;
+        }
+    } else if (node?.props !== undefined) {
+        if (predicate(node)) return node;
+        return findNode(node.props.children, predicate);
+    }
+}
+
+function modeCard(view, label) {
+    const button = findNode(view.render(), (node) => node.props.className === 'mode' && flattenText(node).includes(label));
+    assert.ok(button, `missing mode card ${label}`);
+    return button.props;
+}
+
+function saveButton(view) {
+    const button = findNode(view.render(), (node) => node.props.className === 'btn');
+    assert.ok(button, 'missing Save button');
+    return button.props;
+}
+
+function editTimeout(view, value) {
+    const field = findNode(view.render(), (node) => node.props.className === 'field' && flattenText(node).includes('field.timeoutMs'));
+    assert.ok(field, 'missing timeout field');
+    findNode(field, (node) => node.type === 'input').props.onChange({ target: { value } });
 }
 
 test('client bundle: registers the module under the package name and exports apply/inject', () => {
@@ -242,7 +289,8 @@ test('client bundle: default (deepseek) mode shows only the mode switch, no endp
     assert.ok(text.includes('modeTitle'), 'mode selector title present');
     assert.ok(text.includes('modeDeepseek'), 'official DeepSeek mode card present');
     assert.ok(text.includes('modeCustom'), 'custom mode card present');
-    assert.ok(text.includes('deepseekActive'), 'zero-config status line present');
+    assert.ok(text.includes('modeInferred'), 'the apparent mode is disclosed as a preview');
+    assert.ok(!text.includes('deepseekActive'), 'no official route is claimed without an explicit source');
     assert.ok(!text.includes('field.baseURL'), 'custom endpoint field hidden in default mode');
     assert.ok(!text.includes('field.apiKey'), 'API key field hidden in default mode');
     assert.ok(!text.includes('field.model'), 'custom model field hidden in default mode');
@@ -267,4 +315,61 @@ test('client bundle: read-only hosts render the same tree without edits enabled'
     const { text } = renderSection({ value: {}, writable: false });
     assert.ok(text.includes('readOnly'));
     assert.ok(text.includes('modeDeepseek'));
+});
+
+// A host-only environment key is deliberately absent from the browser view.
+for (const [description, value, card, selected] of [
+    ['legacy flag', { deepseekVision: false }, 'modeDeepseek', 'deepseek'],
+    ['host-only environment', {}, 'modeDeepseek', 'deepseek'],
+    ['custom endpoint preview', { baseURL: 'http://127.0.0.1:11434/v1' }, 'modeCustom', 'custom'],
+]) {
+    test(`client bundle: a deliberate mode selection pins an unset source (${description})`, async () => {
+        const view = renderSection({ value });
+        assert.equal(modeCard(view, card)['aria-pressed'], true, 'the card is only a browser preview');
+        assert.equal(saveButton(view).disabled, true);
+        await saveButton(view).onClick();
+        assert.deepEqual(view.mutations, [], 'passive render and a clean save do not write');
+        modeCard(view, card).onClick();
+        assert.equal(saveButton(view).disabled, false, 'clicking the previewed mode must pin it in the draft');
+        assert.deepEqual(view.mutations, [], 'mode changes only persist on Save');
+        await saveButton(view).onClick();
+        assert.deepEqual(view.mutations, [[{ op: 'set', path: ['source'], value: selected }]]);
+    });
+}
+
+test('client bundle: an unrelated draft leaves source unset unless a card is actually chosen', async () => {
+    const untouched = renderSection({ value: { deepseekVision: false } });
+    editTimeout(untouched, '70000');
+    await saveButton(untouched).onClick();
+    assert.deepEqual(untouched.mutations, [[{ op: 'set', path: ['timeoutMs'], value: 70000 }]]);
+
+    const chosen = renderSection({ value: { deepseekVision: false } });
+    modeCard(chosen, 'modeCustom').onClick();
+    assert.equal(modeCard(chosen, 'modeCustom')['aria-pressed'], true);
+    editTimeout(chosen, '70000');
+    modeCard(chosen, 'modeDeepseek').onClick();
+    await saveButton(chosen).onClick();
+    assert.deepEqual(chosen.mutations, [[
+        { op: 'set', path: ['source'], value: 'deepseek' },
+        { op: 'set', path: ['timeoutMs'], value: 70000 },
+    ]]);
+});
+
+test('client bundle: switching explicit modes writes only the final changed mode', async () => {
+    for (const [saved, target] of [['deepseek', 'custom'], ['custom', 'deepseek']]) {
+        const labels = { deepseek: 'modeDeepseek', custom: 'modeCustom' };
+        const view = renderSection({ value: { source: saved } });
+        modeCard(view, labels[saved]).onClick();
+        assert.equal(saveButton(view).disabled, true, 'choosing the saved source is idempotent');
+
+        modeCard(view, labels[target]).onClick();
+        assert.equal(saveButton(view).disabled, false);
+        modeCard(view, labels[saved]).onClick();
+        assert.equal(saveButton(view).disabled, true, 'returning to the saved mode clears the change');
+        assert.deepEqual(view.mutations, []);
+
+        modeCard(view, labels[target]).onClick();
+        await saveButton(view).onClick();
+        assert.deepEqual(view.mutations, [[{ op: 'set', path: ['source'], value: target }]]);
+    }
 });
