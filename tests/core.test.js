@@ -115,6 +115,105 @@ test('content-hash cache: same bytes, different attachment ids → one request',
     assert.equal(r1.hash, createHash('sha256').update(imgBytes).digest('hex'));
 });
 
+const cacheAttempt = {
+    baseURL: 'http://127.0.0.1:12345/v1',
+    model: 'cache-fixture',
+    anonymous: true,
+    maxTokens: 10,
+    timeoutMs: 5000,
+    maxImagePixels: 0,
+    failureMode: 'placeholder',
+};
+const cacheKey = (data) => `sha256:${createHash('sha256').update(data).digest('hex')}`;
+const cacheCtx = (data) => ({ get: () => ({ readImage: async () => ({ ref, data }) }) });
+// Synthetic prefill instead of sending hundreds of mock transcriptions.
+const prefillCache = (count) => new Map(Array.from({ length: count }, (_, i) => [
+    cacheKey(`seed-${i}`),
+    i % 2 === 0 ? { text: 'cached' } : { failedUntil: Number.MAX_SAFE_INTEGER, reason: 'failed' },
+]));
+
+test('shared image cache: failure and success insertions obey the same 200-entry cap', async () => {
+    const cache = prefillCache(200);
+    const failureBytes = Buffer.from('new failure');
+    const successBytes = Buffer.from('new success');
+    const calls = makeFetchMock(async (_url, _opts, n) =>
+        n === 1 ? res(500, '{"error":"mock failure"}') : res(200, okBody('new text')),
+    );
+
+    const failed = await transcribeWithFallback(cacheCtx(failureBytes), cacheAttempt, [cacheAttempt], ref, undefined, cache);
+    assert.equal(failed.failed, true);
+    assert.equal(cache.size, 200);
+    assert.equal(cache.has(cacheKey('seed-0')), false);
+    assert.equal(cache.has(cacheKey('seed-1')), true);
+    assert.ok(cache.get(cacheKey(failureBytes)).failedUntil > Date.now());
+
+    const success = await transcribeImage(cacheCtx(successBytes), cacheAttempt, ref, undefined, cache);
+    assert.equal(success.text, 'new text');
+    assert.equal(cache.size, 200);
+    assert.equal(cache.has(cacheKey('seed-1')), false);
+    assert.equal(cache.has(cacheKey(failureBytes)), true);
+    assert.deepEqual(cache.get(cacheKey(successBytes)), { text: 'new text' });
+    assert.equal(calls.length, 2);
+});
+
+test('shared image cache: an in-flight same-hash replacement does not evict another entry', async () => {
+    const cache = prefillCache(199);
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const calls = makeFetchMock(async (_url, _opts, n) => {
+        if (n === 1) {
+            started.resolve();
+            return response.promise;
+        }
+        return res(200, okBody('first completion'));
+    });
+    const pending = transcribeImage(ctx, cacheAttempt, ref, undefined, cache);
+    try {
+        await Promise.race([started.promise, pending]);
+        assert.equal(calls.length, 1);
+        await transcribeImage(ctx, cacheAttempt, ref, undefined, cache);
+        assert.equal(cache.size, 200);
+    } finally {
+        response.resolve(res(200, okBody('second completion')));
+        await pending;
+    }
+    assert.equal(cache.size, 200);
+    assert.equal(cache.has(cacheKey('seed-0')), true);
+    assert.deepEqual(cache.get(cacheKey(imgBytes)), { text: 'second completion' });
+    assert.equal(calls.length, 2);
+});
+
+test('shared image cache: failure markers and endpoint cooldown suppress requests until expiry', async (t) => {
+    let now = 1000;
+    t.mock.method(Date, 'now', () => now);
+    const cache = new Map();
+    const cooldowns = new Map();
+    const otherEndpoint = { ...cacheAttempt, baseURL: 'http://127.0.0.1:12346/v1' };
+    const calls = makeFetchMock(async (_url, _opts, n) => {
+        if (n === 1) throw new TypeError('fetch failed');
+        return res(200, okBody('retry succeeded'));
+    });
+    const run = (context, attempt) => transcribeWithFallback(context, attempt, [attempt], ref, undefined, cache, cooldowns);
+
+    const failed = await run(ctx, cacheAttempt);
+    assert.equal(failed.failed, true);
+    const deadline = cache.get(cacheKey(imgBytes)).failedUntil;
+    assert.equal(deadline, now + 60_000);
+    assert.equal(cooldowns.get(cacheAttempt.baseURL), deadline);
+
+    now = deadline - 1;
+    assert.equal((await run(ctx, otherEndpoint)).text, failed.text); // image marker hit with a different endpoint
+    const skipped = await run(cacheCtx(Buffer.from('unseen image')), cacheAttempt);
+    assert.match(skipped.text, /endpoint cooling down/); // endpoint skip without an image marker
+    assert.equal(calls.length, 1);
+
+    now = deadline;
+    assert.equal((await run(ctx, cacheAttempt)).text, 'retry succeeded');
+    assert.deepEqual(cache.get(cacheKey(imgBytes)), { text: 'retry succeeded' });
+    assert.equal(cooldowns.has(cacheAttempt.baseURL), false);
+    assert.equal(calls.length, 2);
+});
+
 test('Config schema: defaults, mode-aware fields and fallback entries', () => {
     // Volatile fields are live references; read through them like apply() does.
     const read = (value) => (value !== null && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value);
