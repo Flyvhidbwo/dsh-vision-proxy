@@ -94,7 +94,9 @@ Once the plugin is installed and enabled (restart dsh if needed):
 If installation reports `Ignored build scripts`, check the profile, package source, and pending scripts first. The plugin's `postinstall` only displays setup and privacy information; the optional `sharp` dependency has its own install script. Approve only scripts you have reviewed and trust. Do not enable script execution globally.
 
 - **Web → Plugins**: review every listed script. Choose **Allow these scripts and retry** only if you trust the entire group.
-- **CLI (pnpm 11)**: run `dsh plugin --profile <profile> ignored-builds` to see the approval keys for that profile, then use `dsh plugin --profile <profile> approve-builds <key>` for each key you reviewed (usually package names for npm registry dependencies). Re-run the original install. If it succeeds but the plugin is listed as installed and off, turn it on in **Plugins**. An exit code of 0 does not mean the plugin is enabled.
+- **CLI (pnpm 11)**: run `dsh plugin --profile <profile> ignored-builds` to see the approval keys for that profile, then use `dsh plugin --profile <profile> approve-builds <key>` for each full key you reviewed (usually package names for npm registry dependencies; see below for local `.tgz` and Git sources). Re-run the original install. If it succeeds but the plugin is listed as installed and off, turn it on in **Plugins**. An exit code of 0 does not mean the plugin is enabled or loaded.
+
+**New-release age restrictions**: pnpm's `minimumReleaseAge` is a supply-chain security policy. It may reject a freshly released version or resolve an older version. Check the actual installed version, not just the version preview before installation. If the intended version has not yet met the effective release-age restriction, wait for the required age, then retry the intended version through the normal install or update flow. Do not disable or bypass the policy.
 
 > **Slow npm registry?** `dsh plugin --profile desktop add dsh-vision-proxy --registry=https://registry.npmmirror.com` (arguments are forwarded to pnpm).
 
@@ -104,7 +106,7 @@ If installation reports `Ignored build scripts`, check the profile, package sour
 - **From a local tarball**: the Add-plugin field is **plain text** (there is no file picker). Paste the absolute `.tgz` path, e.g. `C:\Users\<you>\Downloads\dsh-vision-proxy-0.5.5.tgz`; the plugin manager classifies an absolute `.tgz` path as a `tarball` (verified on rc5: `inspect` returns `kind: tarball`).
 - **From a local directory**: extract the `.tgz` into a directory and paste that absolute path instead (it is recorded as a `file:` link, so do not delete the directory afterwards).
 
-**Source-specific approval keys in pnpm 11**: for a local `.tgz` or Git install, use the full key pnpm shows for that source, such as `dsh-vision-proxy@file:…`, not the bare name `dsh-vision-proxy`. Copy the path from the current profile's output and review `sharp` separately if it is listed. The local `.tgz` approval, retry, and activation flow was verified on Linux with Harness `0.4.0-alpha.2` and pnpm `11.25.0`; this flow has not been verified on Windows Desktop.
+**Source-specific approval keys in pnpm 11**: for a local `.tgz` or Git install, use the full key pnpm shows for that source, such as `dsh-vision-proxy@file:…`, not the bare name `dsh-vision-proxy`. Copy the path from the current profile's output and review `sharp` separately if it is listed. The local `.tgz` approval, retry, and activation flow was verified on Linux with Harness `0.4.0-alpha.2`, `0.4.0-rc.2`, and pnpm `11.25.0`; this flow has not been verified on Windows Desktop.
 
 ## Live demo: a real GUI image turn
 
@@ -158,18 +160,16 @@ A real conversation on the `deepseek-vision` route: the user pasted a sticker an
 | `localOllamaModel` | `''` | Pin an Ollama model; empty picks the first vision-capable one |
 | `fallbackModels` | `[]` | Ordered fallbacks `{model, baseURL?, apiKey?, anonymous?, timeoutMs?}` (**restart**) |
 
-> **Windows and API keys**: `dsh --profile <name> --dump-config` prints the composed config, including a key written into `cordis.patch.yml`. Conversely, environment variables set after the process started (explorer.exe caches its environment) may never reach a running dsh. If you exported a key but still see `skipped — no API key`, **put the key into Settings → Vision proxy** (or the plugin config).
+> **Windows and API keys**: `--dump-config` may print the full configuration with plaintext keys. Do not use it for shared troubleshooting or paste its output into an issue. Environment variables set after the process started (explorer.exe caches its environment) may never reach a running dsh. If you exported a key but still see `skipped — no API key`, **put the key into Settings → Vision proxy** (or the plugin config).
 
 ## Verify the install
 
-```sh
-dsh --profile desktop --dump-config | grep -A3 dsh-vision-proxy   # exactly one row (prints the config, key included)
-```
+1. In **Plugins** for the profile you actually use, check that `dsh-vision-proxy` is installed at the intended version and enabled. A successful install or enable action does not prove that the plugin loaded.
+2. Restart dsh if needed. Verify that the model picker shows **DeepSeek + auto vision** and Settings shows the **Vision proxy** page (the volatile settings namespace is served).
+3. Select a text-only model on that route and use a non-sensitive test image to check transcription and the answer.
+4. If the selected model already accepts images (`deepseek-flash`) and `nativeVisionPassThrough` is enabled, images pass through with **no** transcription request.
 
-1. Restart dsh → the model picker shows **DeepSeek + auto vision**.
-2. Settings shows the **Vision proxy** page (means the volatile settings namespace is served).
-3. Paste an image → DeepSeek answers after a `[图片转译]` block.
-4. If the selected model already accepts images (`deepseek-flash`), images pass through with **no** transcription request.
+When reporting an issue, include the Harness version, actual installed plugin version, profile, enabled state, and redacted error codes or relevant log excerpts. Do not share full configs, API keys, authorization headers, or URLs containing credentials.
 
 ## Behavior notes
 
@@ -186,14 +186,14 @@ dsh --profile desktop --dump-config | grep -A3 dsh-vision-proxy   # exactly one 
 | Symptom | Cause & fix |
 |---|---|
 | On dsh 0.2.x: `1 entry did not activate`, no route in the model picker (0.4.1) | 0.2.x `registration()` throws `NO_ADAPTER`; 0.4.1 called it inside `apply()`. **Upgrade to 0.5.0** |
-| No "DeepSeek + auto vision" group in the picker | Check that the profile's `cordis.patch.yml` has exactly one `dsh-vision-proxy` row (`dsh --profile desktop --dump-config`). For a signed-in-account profile set `innerProvider: deepseek-account` or leave it to auto-discovery |
+| No "DeepSeek + auto vision" group in the picker | Follow [Verify the install](#verify-the-install) to check the actual profile, installed version and enabled state; rule out duplicate `dsh-vision-proxy` entries in the effective configuration. The bundle inserts its own row, so do not add another one. For a signed-in-account profile rely on inner-route auto-discovery, or set `innerProvider: deepseek-account` when that is the intended route |
 | No "Vision proxy" page in Settings | The page only registers while the host serves the `dsh-vision-proxy` settings namespace — confirm the row is enabled and the profile loads it |
 | `skipped — no API key` even though `VISION_API_KEY` is exported | explorer.exe caches the environment. Put the key in Settings → Vision proxy (or the plugin config) |
 | Local Ollama times out every image (20 s) | 0.4.x wrongly applied the anonymous cap to loopback. **Fixed in 0.5.0** (loopback is local, `keep_alive` is sent) |
 | Local Ollama: `request (N tokens) exceeds the available context size (4096)` | Ollama's default context is too small. Set `OLLAMA_CONTEXT_LENGTH=32768` and restart Ollama |
 | With `@anionex/dsh-vision-toolkit` installed: `needs no image-input variant` | Both plugins provide image input; the features overlap. Disable the toolkit's variant for this route (add `config: { imageInputVariants: { enabled: false } }` to its row in the profile patch) or uninstall one of them |
-| Install warns `Ignored build scripts: dsh-vision-proxy, sharp` | pnpm ≥ 10 blocks build scripts; approve both in the profile's `pnpm-workspace.yaml` (`allowBuilds`) and re-run |
-| `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` right after a release | pnpm 11's `minimumReleaseAge` (1 day). Set `minimumReleaseAge: 0` in the profile's `pnpm-workspace.yaml` or pass `--config.minimum-release-age=0` |
+| Install reports `Ignored build scripts` / `ERR_PNPM_IGNORED_BUILDS` | Follow the [Quick start](#quick-start) to review and approve the full source-specific keys reported for the current profile, then retry. Do not use a fixed bare-package-name allowlist |
+| `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` after a release, or an older version resolves | Follow the [Quick start](#quick-start) to check the actual installed version and effective release-age restriction. Wait until the intended version meets the policy and retry normally; keep supply-chain safeguards enabled |
 
 ## Privacy
 

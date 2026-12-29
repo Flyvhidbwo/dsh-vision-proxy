@@ -98,7 +98,9 @@ dsh plugin --profile desktop add dsh-vision-proxy
 如果安装提示 `Ignored build scripts`，请先核对当前 profile、安装来源和待批准脚本。插件的 `postinstall` 只显示安装及隐私提示；可选依赖 `sharp` 有独立的安装脚本。只批准你已审核且信任的脚本，不要全局放行。
 
 - **Web → 插件**：核对列表中的每一项。确认整组都可信后，选「允许这些脚本并重试」。
-- **命令行（pnpm 11）**：用 `dsh plugin --profile <profile> ignored-builds` 查看同一 profile 的批准键，再用 `dsh plugin --profile <profile> approve-builds <key>` 逐项批准已审核的键（npm 源包通常是包名）。批准后重跑原安装命令。如果命令成功但插件仍是「已安装、未启用」，在「插件」页面启用它。退出码为 0 不代表插件已经启用。
+- **命令行（pnpm 11）**：用 `dsh plugin --profile <profile> ignored-builds` 查看同一 profile 的批准键，再用 `dsh plugin --profile <profile> approve-builds <key>` 逐项批准已审核的完整键（npm 源包通常是包名；本地 `.tgz` / Git 来源见下方说明）。批准后重跑原安装命令。如果命令成功但插件仍是「已安装、未启用」，在「插件」页面启用它。退出码为 0 不代表插件已经启用或成功加载。
+
+**新版本的发布年龄限制**：pnpm 的 `minimumReleaseAge` 是供应链安全策略，可能拒绝刚发布的版本，或让安装解析到较旧的版本。核对实际已安装的版本，不要仅以安装前的版本预览为准。如果目标版本还未满足当前生效的发布年龄限制，等待相应时间，再通过正常安装或更新流程重试目标版本。不要关闭或绕过该策略。
 
 > **npm 官方源太慢？** `dsh plugin --profile desktop add dsh-vision-proxy --registry=https://registry.npmmirror.com`（参数会转发给 pnpm）。
 
@@ -108,7 +110,7 @@ dsh plugin --profile desktop add dsh-vision-proxy
 - **从本地压缩包安装**：桌面端「插件 → 添加插件」的输入框是**纯文本**（没有文件选择器）：把 `.tgz` 的**绝对路径**粘进去即可，例如 `C:\Users\<你>\Downloads\dsh-vision-proxy-0.5.5.tgz`。dsh 的 plugin-manager 会把绝对路径的 `.tgz` 识别为 `tarball` 类型（rc5 已确认 `inspect` 返回 `kind: tarball`）。
 - **从本地目录安装**：先把 `.tgz` 解压成目录，再把该目录的绝对路径粘进同一个输入框（依赖以 `file:` 链接方式记录，之后别删这个目录）。
 
-**pnpm 11 的来源限定批准键**：本地 `.tgz` 或 Git 安装要用 pnpm 为该来源显示的完整键，例如 `dsh-vision-proxy@file:…`，不要换成裸包名 `dsh-vision-proxy`。路径以当前 profile 的输出为准；仍需单独核对同时出现的 `sharp`。本地 `.tgz` 的审批、重试和启用已在 Linux 上用 Harness `0.4.0-alpha.2` 和 pnpm `11.25.0` 验证，未验证 Windows 桌面端的这套流程。
+**pnpm 11 的来源限定批准键**：本地 `.tgz` 或 Git 安装要用 pnpm 为该来源显示的完整键，例如 `dsh-vision-proxy@file:…`，不要换成裸包名 `dsh-vision-proxy`。路径以当前 profile 的输出为准；仍需单独核对同时出现的 `sharp`。本地 `.tgz` 的审批、重试和启用已在 Linux 上用 Harness `0.4.0-alpha.2`、`0.4.0-rc.2` 与 pnpm `11.25.0` 验证，未验证 Windows 桌面端的这套流程。
 
 ## 现场演示：真实对话中的识图
 
@@ -174,18 +176,16 @@ dsh plugin --profile desktop add dsh-vision-proxy
 | `localOllamaModel` | `''` | 指定 Ollama 模型 id；留空自动选本地 Ollama 报告的第一个视觉模型 |
 | `fallbackModels` | `[]` | 降级链：`{model, baseURL?, apiKey?, anonymous?, timeoutMs?}`，每条可指向**不同厂商**；无 key 的非匿名条目自动跳过（**改需重启**） |
 
-> **Windows 上关于 API key 的说明**：`dsh --profile <name> --dump-config` 会原样打印组合后的配置（写在 `cordis.patch.yml` 里的 key 会出现在明文输出中），但另一方面，进程启动后设置的环境变量（explorer.exe 会缓存旧环境）可能永远到不了正在运行的 dsh。如果你明明导出了 key 却看到 `skipped — no API key`，**请在设置 → 识图代理里直接填 key**（或写进插件配置）。
+> **Windows 上关于 API key 的说明**：`--dump-config` 可能输出含明文密钥的完整配置，不要将其用于对外排障或粘贴到 Issue 中。进程启动后设置的环境变量（explorer.exe 会缓存旧环境）可能到不了正在运行的 dsh。如果你明明导出了 key 却看到 `skipped — no API key`，**请在设置 → 识图代理里直接填 key**（或写进插件配置）。
 
 ## 安装后验证
 
-```sh
-dsh --profile desktop --dump-config | grep -A3 dsh-vision-proxy   # 应恰好一个条目（注意：会明文打印配置，含 key）
-```
+1. 在实际使用的 profile 的「插件」页面，核对 `dsh-vision-proxy` 已安装、实际版本符合预期且已启用；安装或启用成功不等于已加载。
+2. 必要时重启 dsh，确认模型选择器出现 **DeepSeek + 自动识图**，并且设置里出现 **识图代理** 页（说明 volatile 配置命名空间已服务）。
+3. 在该路由选择纯文本模型，用非敏感测试图片确认转译和作答正常。
+4. 若选中的模型原生支持图片（如 `deepseek-flash`）且开启 `nativeVisionPassThrough`，图片会**直接透传**、不产生转译请求。
 
-1. 重启 dsh → 模型选择器出现 **DeepSeek + 自动识图**。
-2. 设置里出现 **识图代理** 页（说明 volatile 配置命名空间已服务）。
-3. 向对话粘贴图片 → 应看到 `[图片转译]` 标记后 DeepSeek 作答。
-4. 若选中的模型本身支持图片（如 `deepseek-flash`），图片会**直接透传**、不产生转译请求。
+如需反馈故障，请提供 Harness 版本、插件实际安装版本、profile、启用状态，以及脱敏后的错误码或相关日志片段。不要分享完整配置、API key、认证头或含凭据的地址。
 
 ## 行为说明
 
@@ -205,13 +205,13 @@ dsh --profile desktop --dump-config | grep -A3 dsh-vision-proxy   # 应恰好一
 | 现象 | 原因与解决 |
 |---|---|
 | 0.4.1 在 dsh 0.2.x 上「完全不可用」：终端打印 `1 entry did not activate`、模型选择器没有分组 | 0.2.x 的 `ctx.llm.registration()` 抛 `NO_ADAPTER`，旧版在 `apply()` 同步调用导致条目不激活。**升级到 0.5.0**（惰性解析 + 内层路由自动发现） |
-| 模型选择器里没有「DeepSeek + 自动识图」 | 确认 profile 的 `cordis.patch.yml` 里有且仅有一个 `dsh-vision-proxy` 条目；确认插件已安装（`dsh --profile desktop --dump-config`）。若目标是账号登录 profile，`innerProvider` 设为 `deepseek-account` 或留空自动发现 |
+| 模型选择器里没有「DeepSeek + 自动识图」 | 按[安装后验证](#安装后验证)核对实际 profile、已安装版本与启用状态，确认有效配置没有重复的 `dsh-vision-proxy` 条目；bundle 会自动插入条目，无需再手动插入。账号登录 profile 可依赖内层路由自动发现，或在确知目标路由时将 `innerProvider` 设为 `deepseek-account` |
 | 设置里没有「识图代理」页 | 该页只在 Host 服务 `dsh-vision-proxy` 设置命名空间时出现：确认条目处于启用状态；若插件行被禁用或 profile 未加载该行，页面不会注册 |
 | 明明导出了 `VISION_API_KEY` 仍报 `skipped — no API key` | Windows 在 explorer.exe 里缓存环境变量，运行中的 dsh 读不到新值。在 **设置 → 识图代理** 里直接填 key，或写进插件配置 |
 | 本机 Ollama 每张图都超时（20 秒） | 0.4.x 的匿名 20s 上限误伤本机端点。**0.5.0 已修复**：回环地址不再按匿名端点处理，并发送 `keep_alive` 让模型常驻 |
 | 本机 Ollama 报上下文超限（图片 token > 4096） | Ollama 默认上下文太小。设 `OLLAMA_CONTEXT_LENGTH=32768` 后重启 Ollama |
-| 安装时报 `Ignored build scripts: dsh-vision-proxy, sharp` | pnpm ≥ 10 默认拦截依赖构建脚本。在 profile 的 `pnpm-workspace.yaml` 加 `allowBuilds: {dsh-vision-proxy: true, sharp: true}`，然后重跑安装 |
-| 发布当天安装报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` | pnpm 11 默认 `minimumReleaseAge` 为 1 天（供应链策略）。在 profile 的 `pnpm-workspace.yaml` 加 `minimumReleaseAge: 0`，或给 `dsh plugin add` 加 `--config.minimum-release-age=0`，然后重跑 |
+| 安装时报 `Ignored build scripts` / `ERR_PNPM_IGNORED_BUILDS` | 按[快速开始](#快速开始)的流程检查并逐项批准当前 profile 报出的完整来源限定键，然后重试；不要使用固定的裸包名放行列表 |
+| 新版本安装报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`，或解析到较旧版本 | 按[快速开始](#快速开始)核对实际安装版本与当前生效的发布年龄限制，等待目标版本满足策略后正常重试；不关闭供应链安全策略 |
 | 匿名端点报 `all N vision model(s) failed … rate_limit` | 匿名免费档限速极严且可能挂起。配置 key 或改用本地 Ollama |
 | 同时装了 `@anionex/dsh-vision-toolkit` 时报 `needs no image-input variant` | 两个插件都提供图片输入能力，功能重叠。在本插件路由上关掉 toolkit 的变体：在 profile patch 里给 `vision-toolkit` 行加 `config: { imageInputVariants: { enabled: false } }`，或直接卸载其中一个 |
 | npm 官方源下载慢 | 使用 `--registry=https://registry.npmmirror.com`（参数转发给 pnpm） |
